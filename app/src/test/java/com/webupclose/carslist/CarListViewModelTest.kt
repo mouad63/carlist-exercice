@@ -1,11 +1,9 @@
-package com.webupclose.carslist
+package com.webupclose.carslist.presentation.carlist
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
 import com.webupclose.carslist.domain.model.CarModel
 import com.webupclose.carslist.domain.usecase.GetCarModelsUseCase
 import com.webupclose.carslist.domain.utils.Resource
-import com.webupclose.carslist.presentation.carlist.CarListUiState
-import com.webupclose.carslist.presentation.carlist.CarListViewModel
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -21,15 +19,15 @@ import org.junit.Test
 class CarListViewModelTest {
 
     @get:Rule
-    val instantTaskExecutorRule = InstantTaskExecutorRule() // pour LiveData/State
+    val instantTaskExecutorRule = InstantTaskExecutorRule() // for LiveData / StateFlow
 
     private val testDispatcher = StandardTestDispatcher()
-    private lateinit var viewModel: CarListViewModel
     private val getCarModelsUseCase = mockk<GetCarModelsUseCase>()
+    private lateinit var viewModel: CarListViewModel
 
     @Before
     fun setup() {
-        Dispatchers.setMain(testDispatcher)
+        Dispatchers.setMain(testDispatcher) // override Main dispatcher
     }
 
     @After
@@ -39,50 +37,49 @@ class CarListViewModelTest {
 
     @Test
     fun `loadCars sets Success state when useCase returns data`() = runTest {
-        // GIVEN
+        // Arrange
         val mockData = listOf(
             CarModel(name = "Clio", make = "Renault"),
             CarModel(name = "Megane", make = "Renault")
         )
         coEvery { getCarModelsUseCase() } returns Resource.Success(mockData)
 
-        viewModel = CarListViewModel(getCarModelsUseCase)
+        viewModel = CarListViewModel(getCarModelsUseCase, testDispatcher)
 
-        // WHEN
+        // Act
         viewModel.loadCars()
-        testDispatcher.scheduler.advanceUntilIdle() // force la coroutine à s'exécuter
+        testDispatcher.scheduler.advanceUntilIdle() // force coroutine to complete
 
-        // THEN
-        assert(viewModel.uiState.value is CarListUiState.Success)
-        val successState = viewModel.uiState.value as CarListUiState.Success
+        // Assert
+        val state = viewModel.uiState.value
+        assert(state is CarListUiState.Success)
+        val successState = state as CarListUiState.Success
         assertEquals(mockData, successState.list)
     }
+
     @Test
     fun `loadCars sets Error state when useCase returns error`() = runTest {
-        // GIVEN
         val errorMessage = "Network Error"
         coEvery { getCarModelsUseCase() } returns Resource.Error(errorMessage)
 
-        viewModel = CarListViewModel(getCarModelsUseCase)
+        viewModel = CarListViewModel(getCarModelsUseCase, testDispatcher)
 
-        // WHEN
         viewModel.loadCars()
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // THEN
-        assert(viewModel.uiState.value is CarListUiState.Error)
-        val errorState = viewModel.uiState.value as CarListUiState.Error
+        val state = viewModel.uiState.value
+        assert(state is CarListUiState.Error)
+        val errorState = state as CarListUiState.Error
         assertEquals(errorMessage, errorState.message)
     }
 
     @Test
     fun `initial state is Loading`() = runTest {
-        // GIVEN
         coEvery { getCarModelsUseCase() } returns Resource.Success(emptyList())
 
-        viewModel = CarListViewModel(getCarModelsUseCase)
+        viewModel = CarListViewModel(getCarModelsUseCase, testDispatcher)
 
-        // THEN
-        assert(viewModel.uiState.value is CarListUiState.Loading)
+        val state = viewModel.uiState.value
+        assert(state is CarListUiState.Loading)
     }
 }

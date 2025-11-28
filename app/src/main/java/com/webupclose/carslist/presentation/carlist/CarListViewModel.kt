@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.webupclose.carslist.domain.usecase.GetCarModelsUseCase
 import com.webupclose.carslist.domain.utils.Resource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,14 +16,13 @@ import javax.inject.Inject
 
 @HiltViewModel
 class CarListViewModel @Inject constructor(
-    private val getCars: GetCarModelsUseCase
+    private val getCars: GetCarModelsUseCase,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO // inject dispatcher
 ) : ViewModel() {
 
-    // 1. UI State: Holds the data/error/loading status for the main content
     private val _uiState = MutableStateFlow<CarListUiState>(CarListUiState.Loading)
     val uiState: StateFlow<CarListUiState> = _uiState.asStateFlow()
 
-    // 2. Refreshing State: Separately tracks if the data is currently being fetched (for the Pull-to-Refresh indicator)
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
@@ -30,28 +30,17 @@ class CarListViewModel @Inject constructor(
         loadCars()
     }
 
-    /**
-     * Loads the list of cars.
-     * @param isPullToRefresh True if this call originated from a pull-to-refresh gesture.
-     */
     fun loadCars(isPullToRefresh: Boolean = false) {
         viewModelScope.launch {
-            if (isPullToRefresh) {
-                _isRefreshing.value = true
-            } else {
-                _uiState.value = CarListUiState.Loading
-            }
+            if (isPullToRefresh) _isRefreshing.value = true
+            else _uiState.value = CarListUiState.Loading
 
-            // Switch to IO dispatcher for network/database operations
-            val result = withContext(Dispatchers.IO) {
-                getCars()
-            }
+            val result = withContext(ioDispatcher) { getCars() }
 
-            // Back on Main dispatcher automatically, safe to update UI state
             when (result) {
                 is Resource.Success -> _uiState.value = CarListUiState.Success(result.data)
                 is Resource.Error -> _uiState.value = CarListUiState.Error(result.message)
-                is Resource.Loading -> {} // Usually handled by initial state
+                else -> {}
             }
 
             _isRefreshing.value = false
